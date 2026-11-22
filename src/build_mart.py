@@ -6,6 +6,7 @@ from src.utils.spark_session import get_spark_session
 
 import logging
 import requests
+import argparse
 from datetime import datetime
 
 
@@ -218,5 +219,10 @@ if __name__ == "__main__":
         level=logging.INFO, 
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s"
     )
-    date_str = datetime.now().strftime("%Y-%m-%d")
-    main(date_str)
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--date', required=True)
+    args = parser.parse_args()
+    datetime.strptime(args.date, "%Y-%m-%d")
+
+    main(args.date)

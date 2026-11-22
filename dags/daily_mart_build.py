@@ -2,8 +2,9 @@ from datetime import datetime, timedelta
 import requests
 
 from airflow import DAG
-from airflow.operators.bash import BashOperator
 from airflow.operators.python import PythonOperator
+from airflow.providers.apache.spark.operators.spark_submit import SparkSubmitOperator
+
 from airflow.providers.amazon.aws.sensors.s3 import S3KeySensor
 from airflow.providers.common.sql.sensors.sql import SqlSensor
 from airflow.sensors.python import PythonSensor
@@ -93,9 +94,30 @@ with DAG(
         mode="reschedule",
     )
 
-    run_build_mart = BashOperator(
-        task_id='run_build_mart',
-        bash_command='cd /opt/airflow && python3 -m src.build_mart',
+    build_mart = SparkSubmitOperator(
+        task_id="build_mart",
+        conn_id="spark_default",
+        application="/opt/airflow/src/build_mart.py",
+        application_args=["--date", "{{ ds }}"],
+        name="build-mart-{{ ds }}",
+        packages=(
+            "org.apache.hadoop:hadoop-aws:3.5.0,"
+            "com.clickhouse:clickhouse-jdbc:0.9.8,"
+            "org.postgresql:postgresql:42.7.4"
+        ),
+        conf={
+            "spark.executor.memory": "2g",
+            "spark.driver.memory": "1g",
+            "spark.hadoop.fs.s3a.endpoint": "http://minio:9000",
+            "spark.hadoop.fs.s3a.access.key": "minioadmin",
+            "spark.hadoop.fs.s3a.secret.key": "minioadmin",
+            "spark.hadoop.fs.s3a.path.style.access": "true",
+            "spark.hadoop.fs.s3a.connection.ssl.enabled": "false",
+            "spark.hadoop.fs.s3a.impl": "org.apache.hadoop.fs.s3a.S3AFileSystem",
+            "spark.hadoop.fs.s3a.aws.credentials.provider": "org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider"
+        },
+        env_vars={"PYTHONPATH": "/opt/airflow"},
+        verbose=True,
     )
 
     verify_mart = PythonOperator(
@@ -103,4 +125,4 @@ with DAG(
         python_callable=verify_mart,
     )
 
-    [wait_visits, wait_costs, wait_submits, wait_deals] >> run_build_mart >> verify_mart
+    [wait_visits, wait_costs, wait_submits, wait_deals] >> build_mart >> verify_mart
