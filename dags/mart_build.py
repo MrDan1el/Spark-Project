@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 import requests
+import os
 
 from airflow import DAG
 from airflow.operators.python import PythonOperator
@@ -10,27 +11,34 @@ from airflow.providers.common.sql.sensors.sql import SqlSensor
 from airflow.sensors.python import PythonSensor
 
 
-def wait_visits(**context) -> bool:
+CLICKHOUSE_HTTP = f"http://{os.getenv('CLICKHOUSE_HOST', 'clickhouse')}:{os.getenv('CLICKHOUSE_PORT', '8123')}/"
+CLICKHOUSE_USER = os.getenv("CLICKHOUSE_USER", "default")
+CLICKHOUSE_PASSWORD = os.getenv("CLICKHOUSE_PASSWORD", "clickhouse")
+CLICKHOUSE_INPUT_DB = os.getenv("CLICKHOUSE_INPUT_DB", "marketing")
+CLICKHOUSE_OUTPUT_DB = os.getenv("CLICKHOUSE_OUTPUT_DB", "default")
+
+
+def wait_visits_callable(**context) -> bool:
     '''Возвращает True, если в marketing.visits есть данные за ds.'''
 
     ds = context["ds"]
     resp = requests.post(
-        "http://clickhouse:8123/",
-        params={"user": "default", "password": "clickhouse"},
-        data=f"SELECT count() > 0 FROM marketing.visits WHERE toDate(visitDateTime) = '{ds}'",
+        CLICKHOUSE_HTTP,
+        params={"user": CLICKHOUSE_USER, "password": CLICKHOUSE_PASSWORD},
+        data=f"SELECT count() > 0 FROM {CLICKHOUSE_INPUT_DB}.visits WHERE toDate(visitDateTime) = '{ds}'",
     )
     resp.raise_for_status()
     return resp.text.strip() == "1"
 
 
-def verify_mart(**context):
+def verify_mart_callable(**context):
     '''Проверяет, что данные за ds были загружены в ClickHouse'''
     
     ds = context["ds"]
     resp = requests.post(
-        "http://clickhouse:8123/",
-        params={"user": "default", "password": "clickhouse"},
-        data=f"SELECT count() FROM default.customer_detailed WHERE dt = '{ds}'",
+        CLICKHOUSE_HTTP,
+        params={"user": CLICKHOUSE_USER, "password": CLICKHOUSE_PASSWORD},
+        data=f"SELECT count() FROM {CLICKHOUSE_OUTPUT_DB}.customer_detailed WHERE dt = '{ds}'",
     )
     resp.raise_for_status()
 
@@ -49,17 +57,18 @@ default_args = {
 }
 
 with DAG(
-    dag_id='daily_mart_build',
+    dag_id='mart_build',
     description="Собирает витрину customer_detailed после готовности всех источников",
     default_args=default_args,
     schedule="0 6 * * *",
     catchup=False,
+    max_active_runs=1,
     tags=['etl', 'spark', 'data mart'],
 ) as dag:
 
     wait_visits = PythonSensor(
         task_id="wait_visits",
-        python_callable=wait_visits,
+        python_callable=wait_visits_callable,
         poke_interval=60,
         timeout=60 * 60 * 2,
         mode="reschedule",
@@ -100,10 +109,13 @@ with DAG(
         application="/opt/airflow/src/build_mart.py",
         application_args=["--date", "{{ ds }}"],
         name="build-mart-{{ ds }}",
-        packages=(
-            "org.apache.hadoop:hadoop-aws:3.5.0,"
-            "com.clickhouse:clickhouse-jdbc:0.9.8,"
-            "org.postgresql:postgresql:42.7.4"
+        jars=(
+            "/opt/spark-jars/hadoop-aws-3.5.0.jar,"
+            "/opt/spark-jars/bundle-2.35.4.jar,"
+            "/opt/spark-jars/analyticsaccelerator-s3-1.3.1.jar,"
+            "/opt/spark-jars/wildfly-openssl-2.2.5.Final.jar,"
+            "/opt/spark-jars/clickhouse-jdbc-0.9.8-all.jar,"
+            "/opt/spark-jars/postgresql-42.7.4.jar"
         ),
         conf={
             "spark.executor.memory": "2g",
@@ -122,7 +134,7 @@ with DAG(
 
     verify_mart = PythonOperator(
         task_id="verify_mart",
-        python_callable=verify_mart,
+        python_callable=verify_mart_callable,
     )
 
     [wait_visits, wait_costs, wait_submits, wait_deals] >> build_mart >> verify_mart

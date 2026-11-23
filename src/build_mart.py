@@ -96,7 +96,7 @@ def data_mart_build(visits_df: DataFrame, costs_df: DataFrame, campaigns_df: Dat
         .join(
             deals_df.alias('d'),
             (F.col('s.phone') == F.col('d.phone')) &
-            (F.col('v.dt') <= F.col('d.deal_date')),
+            (F.col('v.dt').cast('date') <= F.col('d.deal_date').cast('date')),
             'left'
         ) \
         .join(
@@ -160,7 +160,7 @@ def drop_partition(table: str, date_str: str) -> None:
     r.raise_for_status()
 
 
-def main(date_str: str) -> None:
+def run(date_str: str) -> None:
     spark = get_spark_session(f"build-mart-{date_str}")
 
     try:
@@ -168,7 +168,7 @@ def main(date_str: str) -> None:
         visits_raw = spark.read \
             .format("jdbc") \
             .option("url", f"jdbc:clickhouse://{cfg.CLICKHOUSE_HOST}:{cfg.CLICKHOUSE_PORT}/{cfg.CLICKHOUSE_INPUT_DB}") \
-            .option("dbtable", f"(SELECT * FROM marketing.visits WHERE toDate(visitDateTime) = '{date_str}') AS t") \
+            .option("dbtable", f"(SELECT * FROM visits WHERE toDate(visitDateTime) = '{date_str}') AS t") \
             .option("user", cfg.CLICKHOUSE_USER) \
             .option("password", cfg.CLICKHOUSE_PASSWORD) \
             .option("driver", "com.clickhouse.jdbc.ClickHouseDriver") \
@@ -194,21 +194,24 @@ def main(date_str: str) -> None:
 
         logger.info(f"Сборка витрины за {date_str}")
         customer_detailed = data_mart_build(visits_df, costs_df, campaigns_df, submits_df, deals_df)
+        
+        row_count = customer_detailed.count()
+        logger.info(f"Получено строк в витрине за {date_str}: {row_count}")
 
-        drop_partition("default.customer_detailed", date_str)
+        drop_partition(f"{cfg.CLICKHOUSE_OUTPUT_DB}.customer_detailed", date_str)
 
         logger.info("Загрузка витрины в ClickHouse")
         customer_detailed.write \
             .format("jdbc") \
             .option("url", f"jdbc:clickhouse://{cfg.CLICKHOUSE_HOST}:{cfg.CLICKHOUSE_PORT}/{cfg.CLICKHOUSE_OUTPUT_DB}") \
-            .option("dbtable", "default.customer_detailed") \
+            .option("dbtable", "customer_detailed") \
             .option("user", cfg.CLICKHOUSE_USER) \
             .option("password", cfg.CLICKHOUSE_PASSWORD) \
             .option("driver", "com.clickhouse.jdbc.ClickHouseDriver") \
             .option("batchsize", "10000") \
             .mode("append") \
             .save()
-        logger.info("Витрина загружена в ClickHouse")
+        logger.info(f"Витрина за {date_str} загружена в ClickHouse")
 
     finally:
         spark.stop()
@@ -224,5 +227,6 @@ if __name__ == "__main__":
     parser.add_argument('--date', required=True)
     args = parser.parse_args()
     datetime.strptime(args.date, "%Y-%m-%d")
+    date_str = args.date
 
-    main(args.date)
+    run(date_str)

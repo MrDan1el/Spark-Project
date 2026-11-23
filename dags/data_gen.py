@@ -1,4 +1,5 @@
 import io
+import os
 from datetime import datetime, timedelta
 
 import numpy as np
@@ -12,10 +13,10 @@ from airflow.providers.postgres.hooks.postgres import PostgresHook
 from airflow.providers.amazon.aws.hooks.s3 import S3Hook
 
 
-CLICKHOUSE_HTTP = "http://clickhouse:8123"
-CLICKHOUSE_USER = "default"
-CLICKHOUSE_PASSWORD = "clickhouse"
-CLICKHOUSE_DB = "marketing"
+CLICKHOUSE_HTTP = f"http://{os.getenv('CLICKHOUSE_HOST', 'clickhouse')}:{os.getenv('CLICKHOUSE_PORT', '8123')}/"
+CLICKHOUSE_USER = os.getenv("CLICKHOUSE_USER", "default")
+CLICKHOUSE_PASSWORD = os.getenv("CLICKHOUSE_PASSWORD", "clickhouse")
+CLICKHOUSE_INPUT_DB = os.getenv("CLICKHOUSE_INPUT_DB", "marketing")
 
 
 def _rng(date_str: str) -> np.random.Generator:
@@ -118,7 +119,7 @@ def _load_costs(df: pd.DataFrame, date_str: str) -> None:
 def _load_visits(df: pd.DataFrame, date_str: str) -> None:
     # Idempotency: удалить день, затем вставить
     delete_q = (
-        f"ALTER TABLE {CLICKHOUSE_DB}.visits DELETE "
+        f"ALTER TABLE {CLICKHOUSE_INPUT_DB}.visits DELETE "
         f"WHERE toDate(visitDateTime) = '{date_str}' "
         f"SETTINGS mutations_sync = 1"
     )
@@ -136,7 +137,7 @@ def _load_visits(df: pd.DataFrame, date_str: str) -> None:
         params={
             "user": CLICKHOUSE_USER,
             "password": CLICKHOUSE_PASSWORD,
-            "query": f"INSERT INTO {CLICKHOUSE_DB}.visits ({cols}) FORMAT CSV",
+            "query": f"INSERT INTO {CLICKHOUSE_INPUT_DB}.visits ({cols}) FORMAT CSV",
         },
         data=payload,
     )
@@ -178,14 +179,14 @@ def generate_deals_task(**context):
 # ---------- DAG ----------
 
 default_args = {
-    "owner": "data-engineering",
+    "owner": "user",
     "retries": 2,
     "retry_delay": timedelta(minutes=5),
     "start_date": datetime(2026, 11, 1),
 }
 
 with DAG(
-    dag_id="daily_data_generation",
+    dag_id="data_gen",
     default_args=default_args,
     description="Генерация и загрузка данных за ds в ClickHouse/Postgres/S3 (идемпотентно)",
     schedule="0 5 * * *",        # 05:00 UTC -> ds = вчерашняя дата

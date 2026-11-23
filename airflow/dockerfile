@@ -17,6 +17,15 @@ ENV PATH="${JAVA_HOME}/bin:${PATH}"
 COPY constraints-2.10.4.txt /tmp/constraints-2.10.4.txt
 COPY requirements.txt /tmp/requirements.txt
 
+# JAR-зависимости запекаем в образ.
+RUN mkdir -p /opt/spark-jars && cd /opt/spark-jars && \
+    curl -fSL -O https://repo1.maven.org/maven2/org/apache/hadoop/hadoop-aws/3.5.0/hadoop-aws-3.5.0.jar && \
+    curl -fSL -O https://repo1.maven.org/maven2/software/amazon/awssdk/bundle/2.35.4/bundle-2.35.4.jar && \
+    curl -fSL -O https://repo1.maven.org/maven2/software/amazon/s3/analyticsaccelerator/analyticsaccelerator-s3/1.3.1/analyticsaccelerator-s3-1.3.1.jar && \
+    curl -fSL -O https://repo1.maven.org/maven2/org/wildfly/openssl/wildfly-openssl/2.2.5.Final/wildfly-openssl-2.2.5.Final.jar && \
+    curl -fSL -O https://repo1.maven.org/maven2/com/clickhouse/clickhouse-jdbc/0.9.8/clickhouse-jdbc-0.9.8-all.jar && \
+    curl -fSL -O https://repo1.maven.org/maven2/org/postgresql/postgresql/42.7.4/postgresql-42.7.4.jar
+
 # Устанавливаем зависимости с кешированием pip
 RUN --mount=type=cache,target=/home/airflow/.cache/pip \
     python3 -m pip install --no-cache-dir \

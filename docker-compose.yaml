@@ -80,14 +80,21 @@ services:
     container_name: airflow
     restart: unless-stopped
     depends_on:
-      - airflow-postgres
+      airflow-postgres:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      minio:
+        condition: service_started
     environment:
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@airflow-postgres:5432/airflow
       AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
       AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
       AIRFLOW_CONN_SPARK_DEFAULT: '{"conn_type": "spark", "host": "local[*]"}'
-      AIRFLOW_CONN_POSTGRES_MARKETING: postgresql://postgres:postgres@postgres:5432/marketing
+      AIRFLOW_CONN_POSTGRES_MARKETING: postgres://postgres:postgres@postgres:5432/marketing
       AIRFLOW_CONN_MINIO_S3: '{"conn_type": "aws", "login": "minioadmin", "password": "minioadmin", "extra": {"endpoint_url": "http://minio:9000", "region_name": "us-east-1"}}'
       _AIRFLOW_WWW_USER_CREATE: 'true'
       _AIRFLOW_WWW_USER_USERNAME: admin
@@ -97,14 +104,12 @@ services:
       _AIRFLOW_WWW_USER_EMAIL: admin@example.com
       _AIRFLOW_WWW_USER_ROLE: Admin
       # Env vars для build_mart.py (читаются через os.getenv в config.py)
-      S3_ENDPOINT: http://minio:9000
-      S3_ACCESS_KEY: minioadmin
-      S3_SECRET_KEY: minioadmin
       CLICKHOUSE_HOST: clickhouse
       CLICKHOUSE_PORT: '8123'
       CLICKHOUSE_USER: default
       CLICKHOUSE_PASSWORD: clickhouse
-      CLICKHOUSE_DB: default
+      CLICKHOUSE_INPUT_DB: marketing
+      CLICKHOUSE_OUTPUT_DB: default
       POSTGRES_HOST: postgres
       POSTGRES_PORT: '5432'
       POSTGRES_USER: postgres
