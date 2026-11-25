@@ -31,22 +31,11 @@ def wait_visits_callable(**context) -> bool:
     return resp.text.strip() == "1"
 
 
-def verify_mart_callable(**context):
-    '''Проверяет, что данные за ds были загружены в ClickHouse'''
-    
-    ds = context["ds"]
-    resp = requests.post(
-        CLICKHOUSE_HTTP,
-        params={"user": CLICKHOUSE_USER, "password": CLICKHOUSE_PASSWORD},
-        data=f"SELECT count() FROM {CLICKHOUSE_OUTPUT_DB}.customer_detailed WHERE dt = '{ds}'",
-    )
-    resp.raise_for_status()
+def validate_mart_callable(**context):
+    '''Запускает набор проверок Data Quality для витрины.'''
 
-    count = int(resp.text.strip())
-    if count == 0:
-        raise ValueError(f"Витрина за dt={ds} пуста")
-    
-    context["ti"].xcom_push(key="mart_count", value=count)
+    from src.data_quality import run_data_quality
+    run_data_quality(context['ds'])
 
 
 default_args = {
@@ -132,9 +121,9 @@ with DAG(
         verbose=True,
     )
 
-    verify_mart = PythonOperator(
-        task_id="verify_mart",
-        python_callable=verify_mart_callable,
+    validate_mart = PythonOperator(
+        task_id="validate_mart",
+        python_callable=validate_mart_callable,
     )
 
-    [wait_visits, wait_costs, wait_submits, wait_deals] >> build_mart >> verify_mart
+    [wait_visits, wait_costs, wait_submits, wait_deals] >> build_mart >> validate_mart

@@ -103,6 +103,7 @@ services:
       _AIRFLOW_WWW_USER_LASTNAME: User
       _AIRFLOW_WWW_USER_EMAIL: admin@example.com
       _AIRFLOW_WWW_USER_ROLE: Admin
+      PYTHONPATH: "/opt/airflow"
       # Env vars для build_mart.py (читаются через os.getenv в config.py)
       CLICKHOUSE_HOST: clickhouse
       CLICKHOUSE_PORT: '8123'
