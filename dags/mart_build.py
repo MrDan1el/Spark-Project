@@ -10,6 +10,8 @@ from airflow.providers.amazon.aws.sensors.s3 import S3KeySensor
 from airflow.providers.common.sql.sensors.sql import SqlSensor
 from airflow.sensors.python import PythonSensor
 
+from common.callbacks import on_failure_alert
+
 
 CLICKHOUSE_HTTP = f"http://{os.getenv('CLICKHOUSE_HOST', 'clickhouse')}:{os.getenv('CLICKHOUSE_PORT', '8123')}/"
 CLICKHOUSE_USER = os.getenv("CLICKHOUSE_USER", "default")
@@ -43,6 +45,7 @@ default_args = {
     'retries': 1,
     'retry_delay': timedelta(minutes=5),
     'start_date': datetime(2026, 11, 1),
+    'on_failure_callback': on_failure_alert
 }
 
 with DAG(
@@ -119,6 +122,7 @@ with DAG(
         },
         env_vars={"PYTHONPATH": "/opt/airflow"},
         verbose=True,
+        execution_timeout=timedelta(minutes=30)
     )
 
     validate_mart = PythonOperator(
