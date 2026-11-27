@@ -1,10 +1,11 @@
 from pyspark.sql import SparkSession
 
 
-def get_spark_session(app_name: str = "spark-pipeline") -> SparkSession:
-    """
-    Создает Spark сессию. 
-    Все конфиги (conf, packages) приходят из spark-submit (в DAG) или из переменных окружения (локально).
-    """
+def get_spark_session(app_name: str = "spark-pipeline", log_level: str = "WARN") -> SparkSession:
+    """Создает Spark сессию app_name c log_level=WARN по умолчанию. 
+    Все конфиги (conf, packages) приходят из spark-submit (в DAG)."""
 
-    return SparkSession.builder.appName(app_name).getOrCreate()
+    spark = SparkSession.builder.appName(app_name).getOrCreate()
+    spark.sparkContext.setLogLevel(log_level)
+    
+    return spark

@@ -1,11 +1,11 @@
-from datetime import datetime, timedelta
-import requests
 import os
+from datetime import datetime, timedelta
+
+import requests
 
 from airflow import DAG
 from airflow.operators.python import PythonOperator
 from airflow.providers.apache.spark.operators.spark_submit import SparkSubmitOperator
-
 from airflow.providers.amazon.aws.sensors.s3 import S3KeySensor
 from airflow.providers.common.sql.sensors.sql import SqlSensor
 from airflow.sensors.python import PythonSensor
@@ -28,6 +28,7 @@ def wait_visits_callable(**context) -> bool:
         CLICKHOUSE_HTTP,
         params={"user": CLICKHOUSE_USER, "password": CLICKHOUSE_PASSWORD},
         data=f"SELECT count() > 0 FROM {CLICKHOUSE_INPUT_DB}.visits WHERE toDate(visitDateTime) = '{ds}'",
+        timeout=30
     )
     resp.raise_for_status()
     return resp.text.strip() == "1"
@@ -121,7 +122,7 @@ with DAG(
             "spark.hadoop.fs.s3a.aws.credentials.provider": "org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider"
         },
         env_vars={"PYTHONPATH": "/opt/airflow"},
-        verbose=True,
+        verbose=False,
         execution_timeout=timedelta(minutes=30)
     )
 

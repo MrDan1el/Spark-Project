@@ -1,7 +1,7 @@
 import logging
 import os
-import requests
 import html
+import requests
 
 
 logger = logging.getLogger(__name__)
@@ -11,10 +11,10 @@ TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
 
 
 def _send_telegram(text: str) -> None:
-    """Отправка сообщения в Telegram. Никогда не бросает исключение."""
+    """Отправляет сообщение в Telegram."""
 
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
-        logger.warning("Telegram env vars не заданы, пропуск алерта")
+        logger.warning("TELEGRAM_BOT_TOKEN или TELEGRAM_CHAT_ID не заданы, пропуск алерта")
         return
     
     try:
@@ -28,14 +28,20 @@ def _send_telegram(text: str) -> None:
             },
             timeout=10,
         )
-        body = resp.text[:500]
-        logger.info(f"Telegram HTTP {resp.status_code} | {body}")
+    except requests.RequestException as e:
+        # В тексте исключения есть URL с токеном, поэтому логируем только тип ошибки
+        logger.error("Сетевая ошибка при отправке алерта: %s", type(e).__name__)
+        return
 
-    except Exception as e:
-        logger.exception(f"Не удалось отправить Telegram алерт: {e}")
+    if resp.status_code != 200:
+        logger.error("Telegram отклонил алерт, HTTP %s: %s", resp.status_code, resp.text[:200])
+        return
+
+    logger.info("Алерт отправлен")
 
 
 def on_failure_alert(context: dict) -> None:
+    """Формирует текст сообщения об ошибке и передает его в функцию для отправки в Telegram."""
 
     ti = context["task_instance"]
     exception = context.get("exception")
@@ -57,5 +63,5 @@ def on_failure_alert(context: dict) -> None:
         f'<a href="{base_url}/dags/{ti.dag_id}/grid">Open in Airflow</a>'
     )
 
-    logger.error(f"TASK FAILED: {ti.dag_id}.{ti.task_id} | {exception}")
+    logger.info("Отправка алерта по задаче %s.%s", ti.dag_id, ti.task_id)
     _send_telegram(text)

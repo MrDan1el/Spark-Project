@@ -1,13 +1,14 @@
-from pyspark.sql import DataFrame
+import argparse
+import logging
+import time
+from datetime import datetime
+
 import pyspark.sql.functions as F 
+from pyspark.sql import DataFrame
+import requests
 
 import src.utils.config as cfg
 from src.utils.spark_session import get_spark_session
-
-import logging
-import requests
-import argparse
-from datetime import datetime
 
 
 logger = logging.getLogger(__name__)
@@ -156,15 +157,15 @@ def drop_partition(table: str, date_str: str) -> None:
             "query": query,
         },
     )
-    # Если партиции нет — ClickHouse вернёт 200 с пустым телом. Ошибки — raise.
     r.raise_for_status()
 
 
 def run(date_str: str) -> None:
     spark = get_spark_session(f"build-mart-{date_str}")
-
+    
+    start = time.perf_counter()
+    logger.info('Старт построения витрины за dt=%s, applicationId=%s', date_str, spark.sparkContext.applicationId)
     try:
-        logger.info(f"Чтение данных за {date_str}")
         visits_raw = spark.read \
             .format("jdbc") \
             .option("url", f"jdbc:clickhouse://{cfg.CLICKHOUSE_HOST}:{cfg.CLICKHOUSE_PORT}/{cfg.CLICKHOUSE_INPUT_DB}") \
@@ -184,23 +185,24 @@ def run(date_str: str) -> None:
         campaigns_raw = spark.read.csv("s3a://raw/campaigns_dict.csv", header=True)
         submits_raw = spark.read.parquet(f"s3a://raw/submits/dt={date_str}/")
         deals_raw = spark.read.parquet(f"s3a://raw/deals/dt={date_str}/")
+        logger.info("Получены данные из источников за dt=%s", date_str)
 
-        logger.info("Трансформация полученных данных")
         visits_df = prepare_visits(visits_raw)
         costs_df = prepare_costs(costs_raw)
         campaigns_df = prepare_campaigns(campaigns_raw)
         submits_df = prepare_submits(submits_raw)
         deals_df = prepare_deals(deals_raw)
-
-        logger.info(f"Сборка витрины за {date_str}")
-        customer_detailed = data_mart_build(visits_df, costs_df, campaigns_df, submits_df, deals_df)
         
+        customer_detailed = data_mart_build(visits_df, costs_df, campaigns_df, submits_df, deals_df)
+        customer_detailed = customer_detailed.persist()
+        logger.info("Подготовлен план трансформации, начало сборки витрины за dt=%s", date_str)
+
         row_count = customer_detailed.count()
-        logger.info(f"Получено строк в витрине за {date_str}: {row_count}")
+        logger.info("Сборка витрины за dt=%s завершена, получено строк: %s", date_str, row_count)
 
         drop_partition(f"{cfg.CLICKHOUSE_OUTPUT_DB}.customer_detailed", date_str)
+        logger.info("Обработана партиция за dt=%s в CH, начало загрузки витрины", date_str)
 
-        logger.info("Загрузка витрины в ClickHouse")
         customer_detailed.write \
             .format("jdbc") \
             .option("url", f"jdbc:clickhouse://{cfg.CLICKHOUSE_HOST}:{cfg.CLICKHOUSE_PORT}/{cfg.CLICKHOUSE_OUTPUT_DB}") \
@@ -211,7 +213,11 @@ def run(date_str: str) -> None:
             .option("batchsize", "10000") \
             .mode("append") \
             .save()
-        logger.info(f"Витрина за {date_str} загружена в ClickHouse")
+        logger.info("Витрина за dt=%s построена и загружена в ClickHouse за %s с", date_str, time.perf_counter() - start)
+
+    except Exception:
+        logger.exception("Ошибка при построении витрины за dt=%s", date_str)
+        raise
 
     finally:
         spark.stop()

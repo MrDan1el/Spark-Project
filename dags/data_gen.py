@@ -5,12 +5,12 @@ from datetime import datetime, timedelta
 import numpy as np
 import pandas as pd
 import requests
-from faker import Faker
 
 from airflow import DAG
 from airflow.operators.python import PythonOperator
-from airflow.providers.postgres.hooks.postgres import PostgresHook
 from airflow.providers.amazon.aws.hooks.s3 import S3Hook
+from airflow.providers.postgres.hooks.postgres import PostgresHook
+from faker import Faker
 
 
 CLICKHOUSE_HTTP = f"http://{os.getenv('CLICKHOUSE_HOST', 'clickhouse')}:{os.getenv('CLICKHOUSE_PORT', '8123')}/"
