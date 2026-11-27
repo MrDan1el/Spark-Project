@@ -27,8 +27,9 @@ RUN mkdir -p /opt/spark-jars && cd /opt/spark-jars && \
     curl -fSL -O https://repo1.maven.org/maven2/org/postgresql/postgresql/42.7.4/postgresql-42.7.4.jar
 
 # Устанавливаем зависимости с кешированием pip
-RUN --mount=type=cache,target=/home/airflow/.cache/pip \
-    python3 -m pip install --no-cache-dir \
+RUN --mount=type=cache,target=/pip-cache \
+    PIP_CACHE_DIR=/pip-cache \
+    python3 -m pip install \
     --constraint /tmp/constraints-2.10.4.txt \
     -r /tmp/requirements.txt
 
