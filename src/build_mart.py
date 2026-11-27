@@ -162,10 +162,9 @@ def drop_partition(table: str, date_str: str) -> None:
 
 def run(date_str: str) -> None:
     spark = get_spark_session(f"build-mart-{date_str}")
-    
     start = time.perf_counter()
-    logger.info('Старт построения витрины за dt=%s, applicationId=%s', date_str, spark.sparkContext.applicationId)
     try:
+        logger.info('Старт построения витрины за dt=%s, applicationId=%s', date_str, spark.sparkContext.applicationId)
         visits_raw = spark.read \
             .format("jdbc") \
             .option("url", f"jdbc:clickhouse://{cfg.CLICKHOUSE_HOST}:{cfg.CLICKHOUSE_PORT}/{cfg.CLICKHOUSE_INPUT_DB}") \

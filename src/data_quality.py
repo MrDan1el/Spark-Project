@@ -12,12 +12,16 @@ TABLE = f"{cfg.CLICKHOUSE_OUTPUT_DB}.customer_detailed"
 def run_query(sql: str) -> str:
     """Выполняет SQL запрос в ClickHouse через HTTP, возвращает текстовый ответ."""
 
-    r = requests.post(
-        f"http://{cfg.CLICKHOUSE_HOST}:{cfg.CLICKHOUSE_PORT}/",
-        params={"user": cfg.CLICKHOUSE_USER, "password": cfg.CLICKHOUSE_PASSWORD},
-        data=sql,
-        timeout=60
-    )
+    try:
+        r = requests.post(
+            f"http://{cfg.CLICKHOUSE_HOST}:{cfg.CLICKHOUSE_PORT}/",
+            params={"user": cfg.CLICKHOUSE_USER, "password": cfg.CLICKHOUSE_PASSWORD},
+            data=sql,
+            timeout=60
+        )
+    except requests.RequestException as e:
+        logger.error("Сетевая ошибка при подключении к ClickHouse: %s", type(e).__name__)
+        raise
 
     if r.status_code != 200:
         logger.error("ClickHouse вернул статус %s : %s", r.status_code, r.text[:500])
@@ -66,22 +70,6 @@ def check_condition(date_str: str, condition_sql: str) -> None:
     n = int(run_query(f"SELECT count() FROM {TABLE} WHERE dt = '{date_str}' AND NOT ({condition_sql})"))
     if n > 0:
         raise ValueError(f"условие [{condition_sql}] не выполнено для {n} строк за dt={date_str}")
-
-
-# def check_no_join_duplication(date_str: str) -> None:
-#     """Проверка что LEFT JOIN не размножил строки visits: каждая (visit_id, event_id) — уникальна."""
-#     dups = run_query(f"""
-#         SELECT count() FROM (
-#             SELECT visit_id, event_id, count() AS c
-#             FROM {TABLE}
-#             WHERE dt = '{date_str}'
-#             GROUP BY visit_id, event_id
-#             HAVING c > 1
-#         )
-#     """)
-#     n = int(dups)
-#     if n > 0:
-#         raise ValueError(f"{n} дубликатов (visit_id, event_id) за dt={date_str}")
 
 
 def run_data_quality(date_str: str) -> None:
