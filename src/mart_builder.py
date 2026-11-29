@@ -85,7 +85,7 @@ def prepare_deals(deals_raw: DataFrame) -> DataFrame:
         .withColumn('phone', F.col('phone').cast('string'))
 
 
-def data_mart_build(visits_df: DataFrame, costs_df: DataFrame, campaigns_df: DataFrame, submits_df: DataFrame, deals_df: DataFrame) -> DataFrame:
+def build_data_mart(visits_df: DataFrame, costs_df: DataFrame, campaigns_df: DataFrame, submits_df: DataFrame, deals_df: DataFrame) -> DataFrame:
     '''Соединяет полученные дата фреймы в одну итоговую витрину и возвращает ее.'''
 
     return visits_df.alias('v') \
@@ -143,7 +143,7 @@ def data_mart_build(visits_df: DataFrame, costs_df: DataFrame, campaigns_df: Dat
         )
 
 
-def truncate_staging(table: str) -> None:
+def truncate_staging_table(table: str) -> None:
     '''Очищает staging таблицу ClickHouse (идемпотентность перед INSERT).'''
     
     r = requests.post(
@@ -190,14 +190,14 @@ def run(date_str: str) -> None:
         submits_df = prepare_submits(submits_raw)
         deals_df = prepare_deals(deals_raw)
         
-        customer_detailed = data_mart_build(visits_df, costs_df, campaigns_df, submits_df, deals_df)
+        customer_detailed = build_data_mart(visits_df, costs_df, campaigns_df, submits_df, deals_df)
         customer_detailed = customer_detailed.persist()
         logger.info("Подготовлен план трансформации, начало сборки витрины за dt=%s", date_str)
 
         row_count = customer_detailed.count()
         logger.info("Сборка витрины за dt=%s завершена, получено строк: %s", date_str, row_count)
 
-        truncate_staging(f"{cfg.CLICKHOUSE_OUTPUT_DB}.customer_detailed_staging")
+        truncate_staging_table(f"{cfg.CLICKHOUSE_OUTPUT_DB}.customer_detailed_staging")
         logger.info("Выполнен TRUNCATE staging таблицы, начало загрузки витрины")
 
         customer_detailed.write \

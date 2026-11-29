@@ -8,7 +8,7 @@ import src.utils.config as cfg
 logger = logging.getLogger(__name__)
 
 
-def replace_partition_from_staging(date_str: str) -> None:
+def promote_partition_to_prod(date_str: str) -> None:
     """Атомарно заменяет партицию в prod данными из staging за date_str."""
     
     partition_key = date_str.replace("-", "")

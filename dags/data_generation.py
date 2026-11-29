@@ -186,7 +186,7 @@ default_args = {
 }
 
 with DAG(
-    dag_id="data_gen",
+    dag_id="data_generation",
     default_args=default_args,
     description="Генерация и загрузка данных за ds в ClickHouse/Postgres/S3 (идемпотентно)",
     schedule="0 5 * * *",        # 05:00 UTC -> ds = вчерашняя дата

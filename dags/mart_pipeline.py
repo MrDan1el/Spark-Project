@@ -41,11 +41,11 @@ def validate_staging_callable(**context):
     run_data_quality(context['ds'])
 
 
-def replace_partition_callable(**context):
+def promote_to_prod_callable(**context):
     '''Заменяет партицию в prod данными из staging за date_str.'''
     
-    from src.clickhouse_ops import replace_partition_from_staging
-    replace_partition_from_staging(context["ds"])
+    from src.clickhouse_ops import promote_partition_to_prod
+    promote_partition_to_prod(context["ds"])
 
 
 def validate_prod_callable(**context):
@@ -58,14 +58,14 @@ def validate_prod_callable(**context):
 default_args = {
     'owner': 'user',
     'retries': 1,
-    'retry_delay': timedelta(minutes=1),
+    'retry_delay': timedelta(minutes=5),
     'start_date': datetime(2026, 11, 1),
     'on_failure_callback': on_failure_alert
 }
 
 with DAG(
-    dag_id='mart_build',
-    description="Собирает витрину customer_detailed после готовности всех источников",
+    dag_id='mart_pipeline',
+    description="Строит витрину customer_detailed и сохраняет в ClickHouse",
     default_args=default_args,
     schedule="0 6 * * *",
     catchup=False,
@@ -110,10 +110,10 @@ with DAG(
         mode="reschedule",
     )
 
-    build_mart = SparkSubmitOperator(
-        task_id="build_mart",
+    build_mart_to_staging = SparkSubmitOperator(
+        task_id="build_mart_to_staging",
         conn_id="spark_default",
-        application="/opt/airflow/src/build_mart.py",
+        application="/opt/airflow/src/mart_builder.py",
         application_args=["--date", "{{ ds }}"],
         name="build-mart-{{ ds }}",
         jars=(
@@ -145,9 +145,9 @@ with DAG(
         python_callable=validate_staging_callable,
     )
 
-    replace_partition = PythonOperator(
-        task_id="replace_partition",
-        python_callable=replace_partition_callable,
+    promote_to_prod = PythonOperator(
+        task_id="promote_to_prod",
+        python_callable=promote_to_prod_callable,
     )
 
     validate_prod = PythonOperator(
@@ -155,4 +155,4 @@ with DAG(
         python_callable=validate_prod_callable,
     )
 
-    [wait_visits, wait_costs, wait_submits, wait_deals] >> build_mart >> validate_staging >> replace_partition >> validate_prod
+    [wait_visits, wait_costs, wait_submits, wait_deals] >> build_mart_to_staging >> validate_staging >> promote_to_prod >> validate_prod
