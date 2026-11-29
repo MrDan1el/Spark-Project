@@ -143,19 +143,17 @@ def data_mart_build(visits_df: DataFrame, costs_df: DataFrame, campaigns_df: Dat
         )
 
 
-def drop_partition(table: str, date_str: str) -> None:
-    '''Удаляет партицию ClickHouse за указанную дату (идемпотентность перед INSERT).'''
+def truncate_staging(table: str) -> None:
+    '''Очищает staging таблицу ClickHouse (идемпотентность перед INSERT).'''
     
-    partition_key = date_str.replace("-", "")  # '2026-11-19' -> '20261119'
-    query = f"ALTER TABLE {table} DROP PARTITION '{partition_key}'"
-
     r = requests.post(
         f"http://{cfg.CLICKHOUSE_HOST}:{cfg.CLICKHOUSE_PORT}/",
         params={
             "user": cfg.CLICKHOUSE_USER,
             "password": cfg.CLICKHOUSE_PASSWORD,
-            "query": query,
+            "query": f"TRUNCATE TABLE {table}",
         },
+        timeout=60
     )
     r.raise_for_status()
 
@@ -199,13 +197,13 @@ def run(date_str: str) -> None:
         row_count = customer_detailed.count()
         logger.info("Сборка витрины за dt=%s завершена, получено строк: %s", date_str, row_count)
 
-        drop_partition(f"{cfg.CLICKHOUSE_OUTPUT_DB}.customer_detailed", date_str)
-        logger.info("Обработана партиция за dt=%s в CH, начало загрузки витрины", date_str)
+        truncate_staging(f"{cfg.CLICKHOUSE_OUTPUT_DB}.customer_detailed_staging")
+        logger.info("Выполнен TRUNCATE staging таблицы, начало загрузки витрины")
 
         customer_detailed.write \
             .format("jdbc") \
             .option("url", f"jdbc:clickhouse://{cfg.CLICKHOUSE_HOST}:{cfg.CLICKHOUSE_PORT}/{cfg.CLICKHOUSE_OUTPUT_DB}") \
-            .option("dbtable", "customer_detailed") \
+            .option("dbtable", "customer_detailed_staging") \
             .option("user", cfg.CLICKHOUSE_USER) \
             .option("password", cfg.CLICKHOUSE_PASSWORD) \
             .option("driver", "com.clickhouse.jdbc.ClickHouseDriver") \

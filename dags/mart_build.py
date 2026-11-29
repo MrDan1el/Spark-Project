@@ -34,17 +34,31 @@ def wait_visits_callable(**context) -> bool:
     return resp.text.strip() == "1"
 
 
-def validate_mart_callable(**context):
+def validate_staging_callable(**context):
     '''Запускает набор проверок Data Quality для витрины.'''
 
     from src.data_quality import run_data_quality
     run_data_quality(context['ds'])
 
 
+def replace_partition_callable(**context):
+    '''Заменяет партицию в prod данными из staging за date_str.'''
+    
+    from src.clickhouse_ops import replace_partition_from_staging
+    replace_partition_from_staging(context["ds"])
+
+
+def validate_prod_callable(**context):
+    '''Проверяет наличие данных в итоговой витрине.'''
+
+    from src.data_quality import check_row_count
+    check_row_count(context["ds"], f'{CLICKHOUSE_OUTPUT_DB}.customer_detailed')
+
+
 default_args = {
     'owner': 'user',
     'retries': 1,
-    'retry_delay': timedelta(minutes=5),
+    'retry_delay': timedelta(minutes=1),
     'start_date': datetime(2026, 11, 1),
     'on_failure_callback': on_failure_alert
 }
@@ -126,9 +140,19 @@ with DAG(
         execution_timeout=timedelta(minutes=30)
     )
 
-    validate_mart = PythonOperator(
-        task_id="validate_mart",
-        python_callable=validate_mart_callable,
+    validate_staging = PythonOperator(
+        task_id="validate_staging",
+        python_callable=validate_staging_callable,
     )
 
-    [wait_visits, wait_costs, wait_submits, wait_deals] >> build_mart >> validate_mart
+    replace_partition = PythonOperator(
+        task_id="replace_partition",
+        python_callable=replace_partition_callable,
+    )
+
+    validate_prod = PythonOperator(
+        task_id="validate_prod",
+        python_callable=validate_prod_callable,
+    )
+
+    [wait_visits, wait_costs, wait_submits, wait_deals] >> build_mart >> validate_staging >> replace_partition >> validate_prod

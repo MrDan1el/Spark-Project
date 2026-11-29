@@ -6,7 +6,7 @@ import src.utils.config as cfg
 
 
 logger = logging.getLogger(__name__)
-TABLE = f"{cfg.CLICKHOUSE_OUTPUT_DB}.customer_detailed"
+TABLE = f"{cfg.CLICKHOUSE_OUTPUT_DB}.customer_detailed_staging"
 
 
 def run_query(sql: str) -> str:
@@ -33,23 +33,23 @@ def run_query(sql: str) -> str:
 
 # ---------- Проверки ----------
 
-def check_row_count(date_str: str) -> None:
+def check_row_count(date_str: str, table: str = TABLE) -> None:
     """Проверяет наличие строк за date_str."""
 
-    n = int(run_query(f"SELECT count() FROM {TABLE} WHERE dt = '{date_str}'"))
+    n = int(run_query(f"SELECT count() FROM {table} WHERE dt = '{date_str}'"))
     if n == 0:
         raise ValueError(f"витрина за dt={date_str} пуста")
 
 
-def check_not_null(date_str: str, column: str) -> None:
+def check_not_null(date_str: str, column: str, table: str = TABLE) -> None:
     """Проверяет отсутствие NULL значений в column за date_str."""
 
-    n = int(run_query(f"SELECT count() FROM {TABLE} WHERE dt = '{date_str}' AND {column} IS NULL"))
+    n = int(run_query(f"SELECT count() FROM {table} WHERE dt = '{date_str}' AND {column} IS NULL"))
     if n > 0:
         raise ValueError(f"{n} NULL значений в {column} за dt={date_str}")
 
 
-def check_value_range(date_str: str, column: str, min_val: float = None, max_val: float = None) -> None:
+def check_value_range(date_str: str, column: str, min_val: float = None, max_val: float = None, table: str = TABLE) -> None:
     """Проверяет значения в column в заданном диапазоне (NULL пропускается) за date_str."""
 
     conditions = [f"dt = '{date_str}'", f"{column} IS NOT NULL"]
@@ -59,25 +59,30 @@ def check_value_range(date_str: str, column: str, min_val: float = None, max_val
         conditions.append(f"{column} > {max_val}")
     where = " AND ".join(conditions)
 
-    n = int(run_query(f"SELECT count() FROM {TABLE} WHERE {where}"))
+    n = int(run_query(f"SELECT count() FROM {table} WHERE {where}"))
     if n > 0:
         raise ValueError(f"{n} значений в {column} вне диапазона [{min_val}, {max_val}] за dt={date_str}")
 
 
-def check_condition(date_str: str, condition_sql: str) -> None:
+def check_condition(date_str: str, condition_sql: str, table: str = TABLE) -> None:
     """Проверяет на нарушение условия condition_sql."""
 
-    n = int(run_query(f"SELECT count() FROM {TABLE} WHERE dt = '{date_str}' AND NOT ({condition_sql})"))
+    n = int(run_query(f"SELECT count() FROM {table} WHERE dt = '{date_str}' AND NOT ({condition_sql})"))
     if n > 0:
         raise ValueError(f"условие [{condition_sql}] не выполнено для {n} строк за dt={date_str}")
 
 
 def run_data_quality(date_str: str) -> None:
-    """Выполняет проверки для витрины customer_detailed за date_str, собирает провалы и падает если они есть."""
+    """Выполняет проверки для витрины customer_detailed_staging за date_str, собирает провалы и падает если они есть."""
+
+    try:
+        check_row_count(date_str)
+        logger.info("🟩PASS row_count")
+    except ValueError as e:
+        logger.error("🟥FAIL row_count: %s", e)
+        raise
 
     checks = {
-        "row_count": lambda: check_row_count(date_str),
-
         "not_null_visit_id": lambda: check_not_null(date_str, "visit_id"),
         "not_null_dt": lambda: check_not_null(date_str, "dt"),
         "not_null_source": lambda: check_not_null(date_str, "source"),
