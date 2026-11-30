@@ -89,7 +89,7 @@ def run_data_quality(date_str: str) -> None:
         "not_null_event_type": lambda: check_not_null(date_str, "event_type"),
 
         "value_range_duration": lambda: check_value_range(date_str, "duration", min_val=0, max_val=100),
-        "value_range_costs": lambda: check_value_range(date_str, "costs", min_val=0),
+        "value_range_costs": lambda: check_value_range(date_str, "costs", min_val=0, max_val=1000000),
         "value_range_clicks": lambda: check_value_range(date_str, "clicks", min_val=0),
         "value_range_views": lambda: check_value_range(date_str, "views", min_val=0),
 

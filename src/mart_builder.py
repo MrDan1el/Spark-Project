@@ -101,7 +101,7 @@ def build_data_mart(visits_df: DataFrame, costs_df: DataFrame, campaigns_df: Dat
             'left'
         ) \
         .join(
-            campaigns_df.alias('camp'),
+            F.broadcast(campaigns_df).alias('camp'),
             F.col('v.utmcampaign') == F.col('camp.campaign_name'),
             'left'
         ) \
@@ -193,7 +193,7 @@ def run(date_str: str) -> None:
         customer_detailed = build_data_mart(visits_df, costs_df, campaigns_df, submits_df, deals_df)
         customer_detailed = customer_detailed.persist()
         logger.info("Подготовлен план трансформации, начало сборки витрины за dt=%s", date_str)
-
+    
         row_count = customer_detailed.count()
         logger.info("Сборка витрины за dt=%s завершена, получено строк: %s", date_str, row_count)
 

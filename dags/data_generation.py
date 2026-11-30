@@ -87,7 +87,6 @@ def _gen_submits(date_str: str) -> pd.DataFrame:
 
 
 def _gen_deals(date_str: str) -> pd.DataFrame:
-    """Независима от submits: в проде deals приходят из CRM, submits — из бэкенда сайта."""
     rng = _rng(date_str)
     fake = Faker()
     n = 200

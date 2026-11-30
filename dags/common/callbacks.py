@@ -41,7 +41,7 @@ def _send_telegram(text: str) -> None:
 
 
 def on_failure_alert(context: dict) -> None:
-    """Формирует текст сообщения об ошибке и передает его в функцию для отправки в Telegram."""
+    """Формирует сообщение об ошибке и передает его в функцию для отправки в Telegram."""
 
     ti = context["task_instance"]
     exception = context.get("exception")
@@ -65,3 +65,12 @@ def on_failure_alert(context: dict) -> None:
 
     logger.info("Отправка алерта по задаче %s.%s", ti.dag_id, ti.task_id)
     _send_telegram(text)
+
+
+def on_retry_alert(context: dict) -> None:
+    """Формирует сообщение о ретрае и передает его в функцию для отправки в Telegram."""
+    
+    ti = context["task_instance"]
+    if ti.try_number >= 2: 
+        text = f"⚠️ Retry #{ti.try_number}: {ti.dag_id}.{ti.task_id}"
+        _send_telegram(text)
